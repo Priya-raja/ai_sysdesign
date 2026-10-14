@@ -1,6 +1,10 @@
 import redis,time,threading
 
-r = redis.Redis(host='localhost', port=6379, decode_responses=True)
+r = redis.Redis(host='localhost', port=6379, decode_responses=True,
+                max_connections=500,       # <-- raise the ceiling
+                # socket_timeout=5,
+                # socket_connect_timeout=2,
+                )
 
 LIMIT = 5  # Max requests 
 WINDOW = 10  # Time window in seconds
@@ -25,6 +29,15 @@ def rate_limit_atomic(user:str) -> bool:
         r.expire(key, WINDOW)  # Set expiration only on first increment
     return count <= LIMIT  # Allowed if count is within limit    
 
+# def rate_limit_atomic_v2(user: str):
+#     key = f"rl:{user}"
+#     count = r.incr(key)
+#     if count == 1:
+#         r.expire(key, WINDOW)
+#     if count <= LIMIT:
+#         return {"allowed": True, "remaining": LIMIT - count}
+#     return {"allowed": False, "retry_after": r.ttl(key)}
+
 def hammer(fn, user, n=200):
     """Hammer the rate limiting function with n requests."""
     r.delete(f"rl:{user}", f"rl_broken:{user}")
@@ -47,4 +60,8 @@ if __name__ == "__main__":
     print("\nTesting ATOMIC rate limiter (limit=5)...")
     ok, blocked = hammer(rate_limit_atomic, "bob")
     print(f"  Allowed: {ok}  Blocked: {blocked}   ← should be 5/15")
-    
+
+
+    # print("\nTesting ATOMIC rate limiter v2 (limit=5)...")
+    # ok, blocked = hammer(rate_limit_atomic_v2, "charlie")
+    # print(f"  Allowed: {ok}  Blocked: {blocked}   ← should be 5/15")
